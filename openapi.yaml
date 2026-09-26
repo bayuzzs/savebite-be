@@ -364,7 +364,7 @@ paths:
         Withdrawal berulang mengembalikan 200 tanpa perubahan kedua; alasan pertama dipertahankan.
         WITHDRAWN terminal, tidak boleh diterbitkan lagi; buat offer baru jika diperlukan.
       x-milestone: M3
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       requestBody:
         required: true
@@ -394,7 +394,7 @@ paths:
       summary: Riwayat reservasi milik pembeli
       description: Urut reservedAt DESC, id DESC; termasuk reservasi kedaluwarsa. Tidak mengambil buyerUserId dari input.
       x-milestone: M3
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       parameters:
         - {$ref: '#/components/parameters/Limit'}
@@ -429,7 +429,7 @@ paths:
         Permintaan paralel dengan key sama menghasilkan satu reservasi, satu decrement.
         Tidak ada pembayaran online dan tidak ada pembatalan mandiri pada MVP.
       x-milestone: M3
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       parameters:
         - in: header
@@ -468,7 +468,7 @@ paths:
       tags: [Reservations]
       summary: Detail reservasi milik pembeli, sekalipun offer sudah tidak aktif
       x-milestone: M3
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       responses:
         '200':
@@ -488,7 +488,7 @@ paths:
       summary: Reservasi penawaran restoran milik mitra
       description: Urut reservedAt DESC, id DESC; tidak pernah mengirim pickupCode/hash/password/email pembeli.
       x-milestone: M3
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       parameters:
         - {$ref: '#/components/parameters/Limit'}
@@ -532,7 +532,7 @@ paths:
         Pengulangan dengan kode salah tetap ditolak. Endpoint dibatasi percobaannya.
         Tidak mengubah stok lagi; stok sudah dialokasikan saat reservasi.
       x-milestone: M3
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       requestBody:
         required: true

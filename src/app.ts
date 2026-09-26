@@ -9,8 +9,10 @@ import type { MerchantService } from "./modules/merchant/merchant.service.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { createMerchantRouter } from "./modules/merchant/merchant.routes.js";
 import { requireMutationOrigin } from "./middleware/origin.js";
+import type { ReservationService } from "./modules/reservations/reservation.service.js";
+import { createMerchantReservationRouter, createReservationRouter } from "./modules/reservations/reservation.routes.js";
 
-export function createApp(deps: { offerService: OfferService; authService: AuthService; merchantService: MerchantService; corsOrigin: string; production: boolean }) {
+export function createApp(deps: { offerService: OfferService; authService: AuthService; merchantService: MerchantService; reservationService: ReservationService; corsOrigin: string; production: boolean }) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -23,6 +25,8 @@ export function createApp(deps: { offerService: OfferService; authService: AuthS
   app.use("/api/v1/offers", createOfferRouter(deps.offerService));
   app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.production));
   app.use("/api/v1/merchant", createMerchantRouter(deps.merchantService, deps.authService));
+  app.use("/api/v1/merchant", createMerchantReservationRouter(deps.reservationService, deps.authService));
+  app.use("/api/v1/reservations", createReservationRouter(deps.reservationService, deps.authService));
 
   app.use(notFound);
   app.use(errorHandler);

@@ -1,5 +1,17 @@
 # SoreSaji backend
 
+## Reservasi dan pengambilan M3
+
+Jalankan `npm run env:setup:development` sebelum startup development untuk memastikan kunci pickup tersimpan, lalu `npm run db:deploy`. Server menolak startup tanpa `PICKUP_ENCRYPTION_KEY` 32-byte hex; simpan kunci yang sama untuk restart. Mengganti/hilangnya kunci membuat pickup code lama tidak dapat dibaca/diverifikasi. Production menggunakan secret manager dan backup kunci terpisah dari database.
+
+Pembeli memakai `POST /api/v1/reservations` dengan `{offerId,quantity}` (1–20), header `Idempotency-Key` UUID per intent, cookie dan Origin. Sukses baru 201, replay key/payload sama 200 meskipun offer kemudian habis/expired; key/payload berbeda 409 IDEMPOTENCY_CONFLICT. Harga, judul, restoran/alamat dan deadline merupakan snapshot. Stok conditional-decrement dan insert reservasi dalam satu transaksi; konflik key melakukan rollback sebelum membaca reservasi pemenang. Tidak ada pembatalan mandiri atau restock saat no-show.
+
+`GET /api/v1/reservations` dan `/:reservationId` hanya untuk pemilik BUYER; cursor urut reservedAt DESC/id DESC. Pickup code delapan karakter random kriptografis, ciphertext AES-256-GCM dengan AAD reservationId, hash HMAC-SHA256 dan pemeriksaan constant-time. Code muncul hanya pada respons pembeli untuk RESERVED yang belum melewati deadline; status terminal mengirim null. API merchant selalu menghilangkan code/hash/ciphertext/email dari payload.
+
+Mitra memakai `GET /api/v1/merchant/reservations` (filter restaurantId/status, cursor) dan `POST /api/v1/merchant/reservations/:id/pickup` dengan `{pickupCode,offlinePaymentConfirmed:true}`. Pembayaran tetap luring saat penyerahan. Pickup sukses mengubah RESERVED→PICKED_UP sekali; replay kode benar mempertahankan timestamp/payment, termasuk setelah deadline. Kode salah 400, deadline berlalu 409, cancelled/withdrawn 409. Rate limit reservasi 60/IP/15 menit dan pickup 30/IP/15 menit per proses, disertai Retry-After.
+
+`POST /api/v1/merchant/offers/:id/withdraw` menerima `{reason}` 5–500 karakter. WITHDRAWN terminal; alasan pertama dipertahankan. Semua reservasi RESERVED yang belum melewati deadline dibatalkan atomik dengan alasan; PICKED_UP/expired tetap, stok tidak dikembalikan. Reserve/pickup/withdraw selalu mengunci offer sebelum reservation dan memeriksa waktu server setelah lock. Withdrawal yang selesai lebih dulu mencegah reservasi/pickup berikutnya. Tidak ada push/email otomatis; pembeli melihat perubahan saat refresh riwayat.
+
 ## Akun dan mitra M2
 
 Migrasi `20260926010000_accounts_and_ownership` menambah User/Session dan owner restoran nullable. Data lama tetap ada; restoran tanpa owner tidak muncul untuk mitra sampai operator menautkannya. Public register hanya BUYER dan menolak field tambahan seperti role. Password memakai scrypt N=32768/r=8/p=3 dengan salt random. Session random 32-byte disimpan sebagai SHA-256, berlaku tujuh hari; cookie HttpOnly/SameSite=Lax/Path=/ dan Secure pada production. Login/register mengganti cookie dan mencabut session lama yang dikirim; logout mencabut session di database. Reset operator mencabut semua session akun.

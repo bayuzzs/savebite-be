@@ -60,4 +60,7 @@ export class MerchantService {
     });
     return serialize(row, new Date());
   }
+  async withdrawOffer(userId: string, id: string, reason: string) {
+    return serialize(await this.repository.withdrawOffer(userId, id, reason), new Date());
+  }
 }

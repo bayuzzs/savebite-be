@@ -57,4 +57,17 @@ export class MerchantRepository {
       return patch ? tx.offer.update({ where: { id }, data: patch, select: merchantSelect }) : row;
     });
   }
+  withdrawOffer(userId: string, id: string, reason: string) {
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM Offer WHERE id = ${id} FOR UPDATE`;
+      const now = new Date();
+      const offer = await tx.offer.findFirst({ where: { id, restaurant: { ownerUserId: userId } }, select: merchantSelect });
+      if (!offer) throw new ApiError(404, "NOT_FOUND", "Penawaran tidak ditemukan.");
+      if (offer.status === "WITHDRAWN") return offer;
+      // Offer lock is acquired first; the UPDATE locks affected reservation rows second.
+      await tx.reservation.updateMany({ where: { offerId: id, status: "RESERVED", pickupDeadlineAt: { gt: now } },
+        data: { status: "CANCELLED", cancellationReason: reason } });
+      return tx.offer.update({ where: { id }, data: { status: "WITHDRAWN", withdrawalReason: reason }, select: merchantSelect });
+    });
+  }
 }

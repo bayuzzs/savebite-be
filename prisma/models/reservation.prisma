@@ -1,0 +1,36 @@
+enum ReservationStatus {
+  RESERVED
+  PICKED_UP
+  EXPIRED
+  CANCELLED
+}
+
+model Reservation {
+  id                      String            @id @default(uuid()) @db.Char(36)
+  buyerUserId             String            @db.Char(36)
+  buyer                   User              @relation(fields: [buyerUserId], references: [id])
+  offerId                 String            @db.Char(36)
+  offer                   Offer             @relation(fields: [offerId], references: [id])
+  restaurantId            String            @db.Char(36)
+  restaurant              Restaurant        @relation(fields: [restaurantId], references: [id])
+  idempotencyKey          String            @db.Char(36)
+  offerTitle              String            @db.VarChar(191)
+  restaurantName          String            @db.VarChar(191)
+  restaurantAddress       String            @db.VarChar(255)
+  quantity                Int
+  unitPriceRupiah          Int
+  totalPriceRupiah         Int
+  pickupDeadlineAt        DateTime
+  reservedAt              DateTime          @default(now())
+  pickedUpAt              DateTime?
+  status                  ReservationStatus @default(RESERVED)
+  cancellationReason      String?           @db.VarChar(500)
+  offlinePaymentConfirmed Boolean           @default(false)
+  pickupCodeCiphertext    String            @db.VarChar(255)
+  pickupCodeHash          String            @db.Char(64)
+
+  @@unique([buyerUserId, idempotencyKey])
+  @@index([buyerUserId, reservedAt, id])
+  @@index([restaurantId, reservedAt, id])
+  @@index([offerId, status])
+}

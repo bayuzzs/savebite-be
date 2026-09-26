@@ -19,5 +19,9 @@ export function createMerchantRouter(service: MerchantService, auth: AuthService
     z.object({ safetyConfirmed: z.literal(true) }).strict().parse(req.body);
     res.json({ data: await service.publishOffer(currentUser(res).id, z.uuid().parse(req.params.offerId)) });
   });
+  router.post("/offers/:offerId/withdraw", async (req, res) => {
+    const { reason } = z.object({ reason: z.string().trim().min(5).max(500) }).strict().parse(req.body);
+    res.json({ data: await service.withdrawOffer(currentUser(res).id, z.uuid().parse(req.params.offerId), reason) });
+  });
   return router;
 }

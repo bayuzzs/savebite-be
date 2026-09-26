@@ -13,4 +13,5 @@ model User {
   updatedAt    DateTime     @updatedAt
   sessions     Session[]
   restaurants  Restaurant[]
+  reservations Reservation[]
 }
