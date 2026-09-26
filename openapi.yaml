@@ -8,7 +8,7 @@ info:
     Status implementasi dicatat per operasi; endpoint planned belum tersedia di source.
     Marketplace surplus layak konsumsi, pickup only, bayar di restoran.
     Harga integer IDR; waktu ISO 8601 UTC berakhiran Z; FE menampilkan Asia/Jakarta.
-    Error memakai {error:{code,message,details?}}; sukses memakai {data:...}, kecuali health/204.
+    Error memakai {error:{code,message,details?}}; sukses memakai {data:...}, kecuali health/readiness/204.
     Daftar penawaran/reservasi memakai cursor pagination, limit 1..50 (default 20).
     Pencarian lanjutan, pembayaran online dan pembatalan mandiri ditunda.
     Auth menggunakan session cookie HttpOnly, bukan token di localStorage.
@@ -21,7 +21,7 @@ servers:
   - url: http://localhost:4000
     description: Backend lokal; URL production ditentukan saat milestone launch.
 tags:
-  - {name: System, description: Pemeriksaan proses}
+  - {name: System, description: Pemeriksaan proses dan readiness database}
   - {name: Catalog, description: Penawaran publik yang aktif}
   - {name: Auth, description: Akun dan session}
   - {name: Merchant, description: Hanya mitra dan resource restoran miliknya}
@@ -46,6 +46,31 @@ paths:
                 properties:
                   status: {type: string, enum: [ok]}
               example: {status: ok}
+  /ready:
+    get:
+      operationId: getReadiness
+      tags: [System]
+      summary: Memeriksa koneksi database untuk menerima traffic
+      description: Query ringan ke database dengan batas waktu. Tidak mengungkap hostname, query, kredensial atau detail error. Cache-Control no-store.
+      x-milestone: M4
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: Proses dan database siap
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ready]}
+              example: {status: ready}
+        '503':
+          description: Database belum tersedia atau proses sedang shutdown
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+              example: {error: {code: SERVICE_UNAVAILABLE, message: Layanan belum siap.}}
   /api/v1/offers:
     get:
       operationId: listAvailableOffers
@@ -855,7 +880,7 @@ components:
           properties:
             code:
               type: string
-              enum: [VALIDATION_ERROR, INVALID_JSON, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, INVALID_ORIGIN, NOT_FOUND, OFFER_NOT_AVAILABLE, EMAIL_IN_USE, OFFER_NOT_EDITABLE, OFFER_NOT_PUBLISHABLE, STOCK_INSUFFICIENT, IDEMPOTENCY_CONFLICT, INVALID_PICKUP_CODE, RESERVATION_EXPIRED, RESERVATION_NOT_PICKABLE, RATE_LIMITED, INTERNAL_ERROR]
+              enum: [VALIDATION_ERROR, INVALID_JSON, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, INVALID_ORIGIN, NOT_FOUND, OFFER_NOT_AVAILABLE, EMAIL_IN_USE, OFFER_NOT_EDITABLE, OFFER_NOT_PUBLISHABLE, STOCK_INSUFFICIENT, IDEMPOTENCY_CONFLICT, INVALID_PICKUP_CODE, RESERVATION_EXPIRED, RESERVATION_NOT_PICKABLE, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR]
             message: {type: string, description: Teks manusia berbahasa Indonesia; bukan identifier untuk logika FE.}
             details:
               type: object

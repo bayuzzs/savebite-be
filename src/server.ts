@@ -12,22 +12,44 @@ import { MerchantService } from "./modules/merchant/merchant.service.js";
 import { ReservationRepository } from "./modules/reservations/reservation.repository.js";
 import { ReservationService } from "./modules/reservations/reservation.service.js";
 import { PickupCodeCrypto } from "./lib/pickup-code.js";
+import { Readiness } from "./lib/readiness.js";
+import { ZodError } from "zod";
 
-const env = loadEnv();
-const db = createPrismaClient(env.DATABASE_URL);
+let env: ReturnType<typeof loadEnv>;
+try { env = loadEnv(); }
+catch (error) {
+  const fields = error instanceof ZodError ? [...new Set(error.issues.map((issue) => issue.path.join(".")))].join(", ") : "konfigurasi";
+  console.error(`Startup ditolak: periksa ${fields}. Nilai konfigurasi tidak ditampilkan.`);
+  process.exit(1);
+}
+let db: ReturnType<typeof createPrismaClient>;
+try { db = createPrismaClient(env.DATABASE_URL, env); }
+catch { console.error("Startup ditolak: periksa konfigurasi koneksi/sertifikat/public key database. Nilai tidak ditampilkan."); process.exit(1); }
 const offerService = new OfferService(new PrismaOfferRepository(db));
 const authService = new AuthService(new AuthRepository(db));
 const merchantService = new MerchantService(new MerchantRepository(db));
-const reservationService = new ReservationService(new ReservationRepository(db), new PickupCodeCrypto(env.PICKUP_ENCRYPTION_KEY ?? ""));
-const server = createServer(createApp({ offerService, authService, merchantService, reservationService, corsOrigin: env.CORS_ORIGIN, production: env.NODE_ENV === "production" }));
+const reservationService = new ReservationService(new ReservationRepository(db), new PickupCodeCrypto(env.PICKUP_ENCRYPTION_KEY));
+const readiness = new Readiness(() => db.$queryRaw`SELECT 1`);
+const server = createServer(createApp({ offerService, authService, merchantService, reservationService, readiness, trustProxy: env.TRUST_PROXY, corsOrigin: env.CORS_ORIGIN, production: env.NODE_ENV === "production" }));
 
-server.listen(env.PORT, () => console.info(`SoreSaji API berjalan di http://localhost:${env.PORT}`));
+server.listen(env.PORT, () => console.info(`SoreSaji API berjalan pada port ${env.PORT}.`));
+server.on("error", () => { console.error("Server gagal menerima koneksi. Periksa port/service tanpa membagikan secret."); shutdown("server error"); });
 
+let shuttingDown = false;
 function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  readiness.stop();
   console.info(`Menerima ${signal}; menutup server...`);
+  const deadline = setTimeout(() => {
+    console.error("Batas shutdown 10 detik tercapai.");
+    server.closeAllConnections();
+    process.exit(1);
+  }, 10000);
+  deadline.unref();
   server.close(async () => {
-    await db.$disconnect();
-    process.exit(0);
+    try { await db.$disconnect(); clearTimeout(deadline); process.exit(signal === "server error" ? 1 : 0); }
+    catch { console.error("Penutupan database gagal."); process.exit(1); }
   });
 }
 

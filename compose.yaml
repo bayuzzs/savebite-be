@@ -7,7 +7,7 @@ services:
       MYSQL_PASSWORD: soresaji_dev_only
       MYSQL_ROOT_PASSWORD: root_dev_only
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     volumes:
       - soresaji-mysql:/var/lib/mysql
     healthcheck:

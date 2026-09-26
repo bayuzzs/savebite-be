@@ -1,5 +1,32 @@
 # SoreSaji backend
 
+## Menjalankan aplikasi
+
+API Express 5, TypeScript, Prisma 7 dan MySQL 8.4. Gunakan Node.js 24 LTS, npm, Docker dan Compose. Dari root backend:
+
+```bash
+npm ci
+npm run env:setup:development
+docker compose up -d --wait db
+npm run db:deploy
+# Opsional, hanya DEMO development:
+NODE_ENV=development ALLOW_DEMO_SEED=true npm run db:seed:development
+npm run dev
+```
+
+Helper membuat `.env` hanya jika belum ada dan mempertahankan semua nilai existing; kunci pickup ditambah hanya jika belum ada. `db:deploy` menjalankan migrasi lalu generate client agar checkout baru dapat menjalankan seed/dev. Default port API 4000, FE Origin http://localhost:3000, MySQL localhost:3307/soresaji. Port DB Compose terikat 127.0.0.1; kredensial contoh khusus development.
+
+Hasil compile dan operator production:
+
+```bash
+npm run build
+npm start
+node dist/cli/operator.js provision < /path/to/protected-input.json
+node dist/cli/operator.js reset-password < /path/to/protected-input.json
+```
+
+`GET /health` memeriksa proses. `GET /ready` memeriksa DB dengan respons maksimal sekitar dua detik dan cache satu detik. Hanya satu query berjalan; query timeout tetap in-flight sampai selesai agar polling tidak menumpuk query. Sukses 200 `{status:ready}`, gagal/timeout/shutdown 503 SERVICE_UNAVAILABLE; no-store dan tanpa detail DB. SIGTERM/SIGINT menandai tidak siap, menutup HTTP lalu DB dengan deadline total sepuluh detik.
+
 ## Reservasi dan pengambilan M3
 
 Jalankan `npm run env:setup:development` sebelum startup development untuk memastikan kunci pickup tersimpan, lalu `npm run db:deploy`. Server menolak startup tanpa `PICKUP_ENCRYPTION_KEY` 32-byte hex; simpan kunci yang sama untuk restart. Mengganti/hilangnya kunci membuat pickup code lama tidak dapat dibaca/diverifikasi. Production menggunakan secret manager dan backup kunci terpisah dari database.
@@ -45,7 +72,7 @@ NODE_ENV=development ALLOW_DEMO_SEED=true npm run db:seed:development
 
 Gunakan `DATABASE_URL` lokal dari environment (host localhost/127.0.0.1/mysql, database soresaji sesuai `.env.example`/Compose, atau sore_saji/sore_saji_dev/sore_saji_test). Seed menolak production dan target lain, tidak dijalankan oleh startup/migrasi. ID demo tetap, sehingga pengulangan memperbarui enam offer DEMO dengan jadwal relatif waktu saat seed dijalankan tanpa menghapus data lain: tiga aktif, satu future, satu expired, satu stok habis. Pengulangan akan mengembalikan stok demo; jangan gunakan untuk data operasional.
 
-API Express 5 + TypeScript + Prisma ORM 7 + MySQL 8.4. Ini fondasi, bukan aplikasi marketplace lengkap. Modul contoh `offers` sudah memisahkan route, service, dan repository. Hanya penawaran yang berstatus `PUBLISHED`, stoknya masih ada, jendela ambilnya sedang berlaku, dan telah dikonfirmasi layak konsumsi yang dapat muncul di daftar. Paket `@prisma/adapter-mariadb` adalah adapter resmi Prisma 7 untuk MySQL/MariaDB.
+Modul `offers`, `auth`, `merchant` dan `reservations` memisahkan route, service dan repository. Harga integer IDR; waktu API UTC dan frontend Asia/Jakarta. Pickup only, pembayaran luring di restoran. SafetyConfirmed adalah pernyataan mitra, bukan pemeriksaan makanan oleh aplikasi.
 
 ## Struktur
 
@@ -63,26 +90,41 @@ src/server.ts           entry point dan graceful shutdown
 
 Pemisahan ini memungkinkan business rule diuji tanpa database. Tidak ada controller terpisah karena handler route masih sangat kecil; pecah saat kompleksitasnya memang bertambah.
 
-## Jalankan lokal
+## Konfigurasi production
 
-Gunakan Node.js 24 LTS, npm, Docker, dan Docker Compose.
+Koneksi DB runtime memakai `DATABASE_TLS=true` untuk TLS dengan verifikasi sertifikat/hostname; system roots dipakai jika tanpa CA tambahan. Untuk CA privat, set `DATABASE_TLS_CA_FILE` ke PEM CA yang diperoleh melalui saluran tepercaya. Tidak ada opsi mematikan verifikasi sertifikat atau meminta public key server otomatis.
+
+MySQL caching_sha2_password memerlukan TLS atau RSA server saat autentikasi pertama (cache belum terisi). Untuk development loopback atau tunnel SSH yang sudah diverifikasi, `DATABASE_SERVER_PUBLIC_KEY_FILE` menunjuk PEM public key RSA server yang diambil melalui akses administrasi tepercaya; key dipin untuk caching_sha2/sha256. Pin melindungi pertukaran password, bukan enkripsi seluruh traffic/query; TLS direkomendasikan untuk database eksternal. Production non-loopback wajib TLS; production loopback tanpa TLS wajib pinned RSA. Jangan mempercayai public key yang didapat dari koneksi jaringan yang belum diverifikasi.
+
+`DATABASE_TLS_CA_FILE` membutuhkan `DATABASE_TLS=true`. Query parameters pada DATABASE_URL runtime ditolak agar opsi TLS tidak terabaikan; gunakan field konfigurasi eksplisit di atas. Server, seed dan compiled operator memakai konfigurasi yang sama. Migrasi Prisma CLI adalah proses terpisah: pastikan konfigurasi TLS koneksi migration job sesuai target dan verifikasi sebelum mengakses DB eksternal; evidence lokal tidak membuktikan TLS layanan hosting.
+
+Gunakan `NODE_ENV=production`, DATABASE_URL dengan kredensial DB tersendiri, CORS_ORIGIN HTTPS FE, PORT dan PICKUP_ENCRYPTION_KEY 64 karakter hex melalui secret manager. Kunci wajib semua mode; production menolak Origin non-HTTPS atau password DB default development. Startup error hanya mencetak nama field, tanpa nilai env. Jangan menjalankan seed/helper development di production.
 
 ```bash
-cp .env.example .env
-docker compose up -d db
-npm install
-npm run db:generate
+# Release/migration environment dengan Prisma CLI tersedia:
+npm ci
+npm run build
 npm run db:deploy
-npm run dev
+npm start
 ```
 
-`GET http://localhost:4000/health` memeriksa proses API. `GET http://localhost:4000/api/v1/offers?limit=20` mengambil penawaran aktif; hasil awalnya `[]` sampai ada data restoran dan penawaran. `npm test`, `npm run typecheck`, dan `npm run build` tersedia.
+Build memerlukan dependencies development; runtime membutuhkan dist dan dependencies production. Migration job memerlukan Prisma CLI sebelum aplikasi mulai. Compiled operator `node dist/cli/operator.js` tidak memerlukan tsx.
+
+FE/API harus HTTPS same-site pada domain induk yang sama, atau proxy same-origin. NEXT_PUBLIC_API_BASE_URL frontend menunjuk base API yang dapat diakses browser/proxy. Cookie Secure/HttpOnly/Lax tanpa Domain dan credentials include; Origin harus cocok domain FE nyata. TLS termination/routing merupakan tanggung jawab reverse proxy/hosting.
+
+Opsional TRUST_PROXY adalah daftar literal IP/CIDR atau loopback dipisahkan koma, misalnya `127.0.0.1,::1`. True/angka hop/wildcard/CIDR /0 ditolak. Gunakan hanya jaringan proxy terkontrol, batasi akses langsung backend, dan pastikan proxy membuang/menulis ulang forwarded headers dari klien. Allowlist diterapkan sebelum limiter membaca req.ip. Default tidak mempercayai forwarded headers; di belakang proxy default dapat membatasi semua pengguna sebagai satu IP. Limiter masih satu proses, banyak replica memerlukan limiter bersama untuk batas global. CORS mengekspos Retry-After agar FE membaca cooldown.
 
 ## Aturan penting
 
+Sebelum migrasi, backup konsisten MySQL dengan `mysqldump --single-transaction --routines --triggers`, credentials melalui protected option file/secret manager (bukan password argv). Simpan dump terenkripsi di luar repo/volume DB, dengan versi aplikasi dan daftar migrasi. Backup PICKUP_ENCRYPTION_KEY terpisah secara terenkripsi; dump DB tanpa kunci tidak cukup memulihkan pickup code.
+
+Latih restore ke database terisolasi kosong memakai MySQL client dengan protected option file, kunci yang sesuai backup dan artefak aplikasi yang cocok. Verifikasi readiness, akun, katalog, stok, snapshot dan reservasi. Jangan menimpa DB live untuk latihan; tetapkan RPO/RTO dan simpan evidence sebelum operasi production.
+
+Gunakan `db:deploy` untuk migrasi yang direview, bukan migrate dev/reset di production. Prisma tidak menyediakan down migration otomatis. Rollback kode hanya jika versi sebelumnya kompatibel schema baru; koreksi schema memakai migrasi forward yang direview. Restore backup memerlukan penghentian traffic/write dan keputusan kehilangan data sejak backup. Jangan menghapus tabel/volume atau memakai reset sebagai rollback. Infrastruktur/deployment aktual dan latihan backup target tetap harus diverifikasi pada lingkungan pengguna.
+
 - Harga disimpan sebagai **rupiah bulat**, bukan pecahan floating-point.
-- Aplikasi memperlakukan waktu sebagai UTC; UI menampilkan waktu sesuai zona pengguna. Kolom MySQL `DATETIME(3)` tidak menyimpan informasi zona waktu.
+- Aplikasi memperlakukan waktu API sebagai UTC; UI menampilkan Asia/Jakarta (WIB). Kolom MySQL `DATETIME(3)` tidak menyimpan informasi zona waktu.
 - Endpoint daftar tidak menganggap makanan kedaluwarsa sebagai penawaran. Verifikasi keamanan pangan dan alur publikasi oleh mitra masih perlu dirancang serta diuji lapangan.
 - Migrasi awal tersimpan di `prisma/migrations/`. Untuk perubahan schema berikutnya, jalankan `npm run db:migrate -- --name nama_perubahan` lalu commit hasil migrasi.
-- Belum ada autentikasi, penulisan penawaran, reservasi stok, atau pembayaran. Fitur tersebut jangan dianggap sudah jadi.
+- Belum ada payment gateway, delivery, email/reset otomatis atau push. Onboarding/reset akses melalui operator yang memverifikasi pemilik; tidak ada password production default.
 - Nilai password dalam `compose.yaml` dan `.env.example` hanya untuk pengembangan lokal. Ganti sebelum deployment.
