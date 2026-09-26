@@ -10,7 +10,7 @@ export function createApp(deps: { offerService: OfferService; corsOrigin: string
 
   app.disable("x-powered-by");
   app.use(helmet());
-  app.use(cors({ origin: deps.corsOrigin }));
+  app.use(cors({ origin: deps.corsOrigin, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));

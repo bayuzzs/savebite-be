@@ -5,7 +5,7 @@ info:
   version: 0.1.0
   description: |
     Kontrak TARGET MVP, bukan klaim semua endpoint sudah berjalan.
-    Hanya GET /health dan GET /api/v1/offers yang memiliki implementasi scaffold.
+    Status implementasi dicatat per operasi; endpoint planned belum tersedia di source.
     Marketplace surplus layak konsumsi, pickup only, bayar di restoran.
     Harga integer IDR; waktu ISO 8601 UTC berakhiran Z; FE menampilkan Asia/Jakarta.
     Error memakai {error:{code,message,details?}}; sukses memakai {data:...}, kecuali health/204.
@@ -34,7 +34,7 @@ paths:
       tags: [System]
       summary: Memeriksa proses API, bukan readiness database
       x-milestone: M1
-      x-implementation-status: scaffold
+      x-implementation-status: implemented
       responses:
         '200':
           description: Proses API merespons
@@ -55,9 +55,9 @@ paths:
         PUBLISHED, quantity > 0, safetyConfirmedAt terisi,
         pickupStartAt <= sekarang < pickupEndAt. Urut pickupEndAt ASC, id ASC.
         Jangan cache stok; ketersediaan diperiksa kembali saat reservasi.
-        Scaffold sudah mengembalikan field dasar; allergenInfo/imageUrl ditambahkan pada M1.
+        allergenInfo/imageUrl dan cursor pagination tersedia mulai M1.
       x-milestone: M1
-      x-implementation-status: partial
+      x-implementation-status: implemented
       parameters:
         - {$ref: '#/components/parameters/Limit'}
         - {$ref: '#/components/parameters/Cursor'}
@@ -84,7 +84,7 @@ paths:
       summary: Detail penawaran aktif
       description: Penawaran tidak aktif/tidak ada menghasilkan 404 OFFER_NOT_AVAILABLE, bukan detail draf.
       x-milestone: M1
-      x-implementation-status: planned
+      x-implementation-status: implemented
       responses:
         '200':
           description: Detail penawaran aktif

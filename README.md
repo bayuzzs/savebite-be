@@ -1,5 +1,19 @@
 # SoreSaji backend
 
+## Katalog M1 dan data demo development
+
+`GET /api/v1/offers?limit=20&cursor=...` mengembalikan `{data,meta:{nextCursor}}`, urut `pickupEndAt ASC, id ASC`. Gunakan cursor dari respons tanpa mengubahnya. `GET /api/v1/offers/:offerId` hanya menampilkan penawaran aktif; penawaran future/expired/stok nol/draf menghasilkan `404 OFFER_NOT_AVAILABLE`. Waktu API UTC, harga integer IDR; respons katalog memakai `Cache-Control: no-store`.
+
+Migrasi additive `20260926000000_offer_catalog_fields` menambah kolom nullable `allergenInfo` dan `imageUrl`, tanpa mengubah migrasi awal. Jalankan migrasi development yang sudah dikonfigurasi: `npm run db:deploy`.
+
+Seed opsional hanya untuk development lokal:
+
+```bash
+NODE_ENV=development ALLOW_DEMO_SEED=true npm run db:seed:development
+```
+
+Gunakan `DATABASE_URL` lokal dari environment (host localhost/127.0.0.1/mysql, database soresaji sesuai `.env.example`/Compose, atau sore_saji/sore_saji_dev/sore_saji_test). Seed menolak production dan target lain, tidak dijalankan oleh startup/migrasi. ID demo tetap, sehingga pengulangan memperbarui enam offer DEMO dengan jadwal relatif waktu saat seed dijalankan tanpa menghapus data lain: tiga aktif, satu future, satu expired, satu stok habis. Pengulangan akan mengembalikan stok demo; jangan gunakan untuk data operasional.
+
 API Express 5 + TypeScript + Prisma ORM 7 + MySQL 8.4. Ini fondasi, bukan aplikasi marketplace lengkap. Modul contoh `offers` sudah memisahkan route, service, dan repository. Hanya penawaran yang berstatus `PUBLISHED`, stoknya masih ada, jendela ambilnya sedang berlaku, dan telah dikonfirmasi layak konsumsi yang dapat muncul di daftar. Paket `@prisma/adapter-mariadb` adalah adapter resmi Prisma 7 untuk MySQL/MariaDB.
 
 ## Struktur

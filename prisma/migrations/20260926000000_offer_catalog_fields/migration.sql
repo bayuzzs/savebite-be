@@ -1,0 +1,3 @@
+ALTER TABLE `Offer`
+  ADD COLUMN `allergenInfo` VARCHAR(1000) NULL,
+  ADD COLUMN `imageUrl` VARCHAR(2048) NULL;

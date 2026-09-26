@@ -11,6 +11,8 @@ model Offer {
   restaurant          Restaurant  @relation(fields: [restaurantId], references: [id])
   title               String
   description         String?     @db.Text
+  allergenInfo        String?     @db.VarChar(1000)
+  imageUrl            String?     @db.VarChar(2048)
   originalPriceRupiah Int
   salePriceRupiah     Int
   quantity            Int
