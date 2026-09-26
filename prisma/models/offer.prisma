@@ -1,0 +1,26 @@
+enum OfferStatus {
+  DRAFT
+  PUBLISHED
+  SOLD_OUT
+  EXPIRED
+}
+
+model Offer {
+  id                  String      @id @default(uuid()) @db.Char(36)
+  restaurantId        String      @db.Char(36)
+  restaurant          Restaurant  @relation(fields: [restaurantId], references: [id])
+  title               String
+  description         String?     @db.Text
+  originalPriceRupiah Int
+  salePriceRupiah     Int
+  quantity            Int
+  pickupStartAt       DateTime
+  pickupEndAt         DateTime
+  safetyConfirmedAt   DateTime?
+  status              OfferStatus @default(DRAFT)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  @@index([status, pickupStartAt, pickupEndAt])
+  @@index([restaurantId])
+}

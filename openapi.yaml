@@ -1,0 +1,866 @@
+# Sumber utama kontrak. docs/openapi.yaml adalah salinan untuk dibagikan.
+openapi: 3.0.3
+info:
+  title: SoreSaji API
+  version: 0.1.0
+  description: |
+    Kontrak TARGET MVP, bukan klaim semua endpoint sudah berjalan.
+    Hanya GET /health dan GET /api/v1/offers yang memiliki implementasi scaffold.
+    Marketplace surplus layak konsumsi, pickup only, bayar di restoran.
+    Harga integer IDR; waktu ISO 8601 UTC berakhiran Z; FE menampilkan Asia/Jakarta.
+    Error memakai {error:{code,message,details?}}; sukses memakai {data:...}, kecuali health/204.
+    Daftar penawaran/reservasi memakai cursor pagination, limit 1..50 (default 20).
+    Pencarian lanjutan, pembayaran online dan pembatalan mandiri ditunda.
+    Auth menggunakan session cookie HttpOnly, bukan token di localStorage.
+    Endpoint JSON mutasi membutuhkan Origin yang masuk allowlist, termasuk login/register;
+    Origin hilang/tidak dipercaya ditolak 403. FE memakai credentials: include.
+    CORS credentials hanya untuk origin FE eksplisit; jangan memakai wildcard.
+    Operasi akun/reservasi/pickup memiliki pembatasan request dan tidak boleh di-cache.
+    Akun mitra dan restoran disiapkan manual oleh operator, tanpa register role dari publik.
+servers:
+  - url: http://localhost:4000
+    description: Backend lokal; URL production ditentukan saat milestone launch.
+tags:
+  - {name: System, description: Pemeriksaan proses}
+  - {name: Catalog, description: Penawaran publik yang aktif}
+  - {name: Auth, description: Akun dan session}
+  - {name: Merchant, description: Hanya mitra dan resource restoran miliknya}
+  - {name: Reservations, description: Reservasi milik pembeli yang login}
+security: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [System]
+      summary: Memeriksa proses API, bukan readiness database
+      x-milestone: M1
+      x-implementation-status: scaffold
+      responses:
+        '200':
+          description: Proses API merespons
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ok]}
+              example: {status: ok}
+  /api/v1/offers:
+    get:
+      operationId: listAvailableOffers
+      tags: [Catalog]
+      summary: Daftar penawaran aktif
+      description: |
+        PUBLISHED, quantity > 0, safetyConfirmedAt terisi,
+        pickupStartAt <= sekarang < pickupEndAt. Urut pickupEndAt ASC, id ASC.
+        Jangan cache stok; ketersediaan diperiksa kembali saat reservasi.
+        Scaffold sudah mengembalikan field dasar; allergenInfo/imageUrl ditambahkan pada M1.
+      x-milestone: M1
+      x-implementation-status: partial
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: Daftar aktif; data kosong bukan error
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/PublicOffer'}}
+                  meta: {$ref: '#/components/schemas/ListMeta'}
+              example: {data: [], meta: {nextCursor: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/offers/{offerId}:
+    parameters:
+      - {$ref: '#/components/parameters/OfferId'}
+    get:
+      operationId: getAvailableOffer
+      tags: [Catalog]
+      summary: Detail penawaran aktif
+      description: Penawaran tidak aktif/tidak ada menghasilkan 404 OFFER_NOT_AVAILABLE, bukan detail draf.
+      x-milestone: M1
+      x-implementation-status: planned
+      responses:
+        '200':
+          description: Detail penawaran aktif
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicOfferResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/register:
+    post:
+      operationId: registerBuyer
+      tags: [Auth]
+      summary: Membuat akun BUYER dan session
+      description: Email dinormalisasi trim/lowercase; role input ditolak. Session id baru dihasilkan setelah sukses.
+      x-milestone: M2
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+      responses:
+        '201':
+          description: Akun BUYER dibuat dan cookie session disetel
+          headers:
+            Set-Cookie: {$ref: '#/components/headers/SessionCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags: [Auth]
+      summary: Masuk sebagai pembeli atau mitra
+      description: Kredensial salah selalu 401 INVALID_CREDENTIALS tanpa mengungkap apakah akun ada. Rotasi session id setelah login.
+      x-milestone: M2
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Cookie session disetel; token tidak dikirim di body
+          headers:
+            Set-Cookie: {$ref: '#/components/headers/SessionCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [Auth]
+      summary: Menghapus cookie dan mencabut session saat ini
+      description: Idempotent, termasuk jika cookie/session sudah tidak ada. Tetap memeriksa Origin.
+      x-milestone: M2
+      x-implementation-status: planned
+      responses:
+        '204':
+          description: Session dicabut, tanpa JSON body
+          headers:
+            Set-Cookie:
+              description: Cookie soresaji_session dikosongkan; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure pada production.
+              schema: {type: string}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentUser
+      tags: [Auth]
+      summary: Akun pemilik session saat ini
+      x-milestone: M2
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Akun saat ini; Cache-Control no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/restaurants:
+    get:
+      operationId: listMerchantRestaurants
+      tags: [Merchant]
+      summary: Restoran yang dimiliki mitra saat ini
+      description: Onboarding/profil restoran dilakukan manual; tidak mengembalikan restoran mitra lain.
+      x-milestone: M2
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Semua restoran milik mitra untuk selector formulir
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Restaurant'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/offers:
+    get:
+      operationId: listMerchantOffers
+      tags: [Merchant]
+      summary: Penawaran restoran milik mitra, termasuk draf
+      description: Urut createdAt DESC, id DESC. Filter restaurantId harus milik mitra; milik orang lain menghasilkan 404.
+      x-milestone: M2
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - in: query
+          name: restaurantId
+          schema: {type: string, format: uuid}
+        - in: query
+          name: status
+          schema: {$ref: '#/components/schemas/OfferStatus'}
+      responses:
+        '200':
+          description: Daftar penawaran sendiri
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/MerchantOffer'}}
+                  meta: {$ref: '#/components/schemas/ListMeta'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createMerchantOffer
+      tags: [Merchant]
+      summary: Membuat draf penawaran
+      description: restaurantId harus milik mitra. Selalu DRAFT; status/safetyConfirmedAt dari client ditolak.
+      x-milestone: M2
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateOfferRequest'}
+      responses:
+        '201':
+          description: Draf dibuat
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantOfferResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/offers/{offerId}:
+    parameters:
+      - {$ref: '#/components/parameters/OfferId'}
+    get:
+      operationId: getMerchantOffer
+      tags: [Merchant]
+      summary: Detail penawaran milik mitra untuk editor/riwayat
+      x-milestone: M2
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Detail termasuk draf/status/kelayakan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantOfferResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: updateMerchantDraft
+      tags: [Merchant]
+      summary: Mengubah draf milik mitra
+      description: |
+        Hanya DRAFT boleh diubah; selain itu 409 OFFER_NOT_EDITABLE.
+        Minimal satu field. Validasi harga/waktu dilakukan terhadap hasil gabungan data lama dan patch.
+        Restoran/status/konfirmasi kelayakan tidak dapat diganti lewat patch.
+      x-milestone: M2
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateOfferRequest'}
+      responses:
+        '200':
+          description: Draf diperbarui
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantOfferResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/offers/{offerId}/publish:
+    parameters:
+      - {$ref: '#/components/parameters/OfferId'}
+    post:
+      operationId: publishMerchantOffer
+      tags: [Merchant]
+      summary: Menerbitkan draf dan mencatat konfirmasi kelayakan
+      description: |
+        DRAFT -> PUBLISHED. Harus quantity > 0, harga normal > harga jual > 0,
+        pickupStartAt < pickupEndAt, pickupEndAt > sekarang dan allergenInfo nonkosong.
+        safetyConfirmed harus true; server mengisi safetyConfirmedAt dari waktu server.
+        Boleh terbit sebelum pickupStartAt, tetapi belum muncul di katalog.
+        Pengulangan untuk PUBLISHED yang belum berakhir mengembalikan 200 tanpa mengubah timestamp.
+        SOLD_OUT/EXPIRED/WITHDRAWN menghasilkan 409 OFFER_NOT_PUBLISHABLE.
+      x-milestone: M2
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [safetyConfirmed]
+              properties:
+                safetyConfirmed: {type: boolean, enum: [true]}
+      responses:
+        '200':
+          description: Penawaran diterbitkan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantOfferResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/offers/{offerId}/withdraw:
+    parameters:
+      - {$ref: '#/components/parameters/OfferId'}
+    post:
+      operationId: withdrawMerchantOffer
+      tags: [Merchant]
+      summary: Menghentikan penawaran yang tidak dapat diserahkan
+      description: |
+        Mitra pemilik restoran saja. Atomik ubah offer menjadi WITHDRAWN dan batalkan
+        semua reservasi RESERVED yang belum lewat deadline menjadi CANCELLED dengan
+        cancellationReason yang dapat dibaca pembeli. Tidak mengubah PICKED_UP/EXPIRED,
+        tidak mengembalikan stok dan tidak melakukan refund karena belum ada pembayaran online.
+        Reservasi/pickup bersamaan harus terserialisasi pada offer yang sama:
+        pickup/reservasi tidak boleh sukses setelah withdrawal selesai.
+        Withdrawal berulang mengembalikan 200 tanpa perubahan kedua; alasan pertama dipertahankan.
+        WITHDRAWN terminal, tidak boleh diterbitkan lagi; buat offer baru jika diperlukan.
+      x-milestone: M3
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 5, maxLength: 500}
+      responses:
+        '200':
+          description: Penawaran dihentikan; reservasi terdampak dibatalkan dalam transaksi yang sama
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantOfferResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/reservations:
+    get:
+      operationId: listBuyerReservations
+      tags: [Reservations]
+      summary: Riwayat reservasi milik pembeli
+      description: Urut reservedAt DESC, id DESC; termasuk reservasi kedaluwarsa. Tidak mengambil buyerUserId dari input.
+      x-milestone: M3
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: Riwayat sendiri; kode hanya untuk pembeli pemilik
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/BuyerReservation'}}
+                  meta: {$ref: '#/components/schemas/ListMeta'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createReservation
+      tags: [Reservations]
+      summary: Reservasi satu penawaran dengan pengurangan stok atomik
+      description: |
+        BUYER saja. Validasi status/waktu/kelayakan dan stock decrement conditional,
+        pembuatan reservasi, snapshot harga/title/restoran/deadline, serta key retry
+        berada dalam satu transaksi. Stok terakhir tidak boleh dipesan dua kali.
+        Header Idempotency-Key wajib UUID, scoped ke buyer dan disimpan bersama reservasi.
+        Key+payload offerId/quantity sama menghasilkan 200 dengan reservasi yang sama,
+        termasuk setelah offer habis/expired; periksa replay sebelum validasi offer baru.
+        Key sama dengan payload berbeda menghasilkan 409 IDEMPOTENCY_CONFLICT.
+        Permintaan paralel dengan key sama menghasilkan satu reservasi, satu decrement.
+        Tidak ada pembayaran online dan tidak ada pembatalan mandiri pada MVP.
+      x-milestone: M3
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: FE membuat satu UUID per intent reservasi, gunakan kembali saat retry akibat timeout.
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateReservationRequest'}
+      responses:
+        '201':
+          description: Reservasi baru dibuat; harga dan deadline adalah snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BuyerReservationResponse'}
+        '200':
+          description: Replay idempotent; bukan reservasi kedua
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BuyerReservationResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/reservations/{reservationId}:
+    parameters:
+      - {$ref: '#/components/parameters/ReservationId'}
+    get:
+      operationId: getBuyerReservation
+      tags: [Reservations]
+      summary: Detail reservasi milik pembeli, sekalipun offer sudah tidak aktif
+      x-milestone: M3
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Reservasi sendiri dan kode pengambilan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BuyerReservationResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/reservations:
+    get:
+      operationId: listMerchantReservations
+      tags: [Merchant]
+      summary: Reservasi penawaran restoran milik mitra
+      description: Urut reservedAt DESC, id DESC; tidak pernah mengirim pickupCode/hash/password/email pembeli.
+      x-milestone: M3
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+        - in: query
+          name: restaurantId
+          schema: {type: string, format: uuid}
+        - in: query
+          name: status
+          schema: {$ref: '#/components/schemas/ReservationStatus'}
+      responses:
+        '200':
+          description: Reservasi milik restoran mitra
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/MerchantReservation'}}
+                  meta: {$ref: '#/components/schemas/ListMeta'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/reservations/{reservationId}/pickup:
+    parameters:
+      - {$ref: '#/components/parameters/ReservationId'}
+    post:
+      operationId: confirmReservationPickup
+      tags: [Merchant]
+      summary: Verifikasi kode, pembayaran luring, dan penyerahan makanan
+      description: |
+        Mitra pemilik restoran saja. Periksa kode milik reservationId dan deadline server.
+        Kode salah 400 INVALID_PICKUP_CODE; sekarang >= deadline menghasilkan 409 RESERVATION_EXPIRED.
+        CANCELLED/WITHDRAWN menghasilkan 409 RESERVATION_NOT_PICKABLE.
+        RESERVED -> PICKED_UP atomik, offlinePaymentConfirmed harus true.
+        Setelah PICKED_UP, pengulangan dengan kode benar menghasilkan 200 tanpa mengubah
+        pickedUpAt atau mencatat penyerahan/pembayaran kedua, sekalipun deadline telah lewat.
+        Pengulangan dengan kode salah tetap ditolak. Endpoint dibatasi percobaannya.
+        Tidak mengubah stok lagi; stok sudah dialokasikan saat reservasi.
+      x-milestone: M3
+      x-implementation-status: planned
+      security: [{sessionCookie: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PickupRequest'}
+      responses:
+        '200':
+          description: Pengambilan dicatat atau replay konfirmasi yang sudah sukses
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantReservationResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: soresaji_session
+      description: |
+        Opaque random session id, disimpan server-side sebagai hash, berlaku maksimal 7 hari.
+        HttpOnly; SameSite=Lax; Path=/; Secure pada HTTPS production; tanpa Domain.
+        FE dan API harus same-site (misalnya app/api pada domain induk yang sama),
+        atau gunakan proxy same-origin. Domain production terpisah tanpa proxy tidak didukung desain ini.
+  headers:
+    SessionCookie:
+      description: soresaji_session=<opaque>; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800; Secure pada production. Jangan log nilai cookie.
+      schema: {type: string}
+  parameters:
+    Limit:
+      in: query
+      name: limit
+      schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+      description: Maksimum item pada satu halaman.
+    Cursor:
+      in: query
+      name: cursor
+      schema: {type: string, minLength: 1, maxLength: 1024}
+      description: |
+        Opaque cursor dari meta.nextCursor. FE tidak membentuk/mengurai cursor.
+        Backend menyimpan nilai sort terakhir dan id dalam cursor, bukan hanya offset;
+        row yang berubah status tetap tidak menghentikan pagination. Gunakan filter yang sama.
+        Format rusak/filter berbeda menghasilkan 400 VALIDATION_ERROR. null nextCursor berarti halaman terakhir.
+    OfferId:
+      in: path
+      name: offerId
+      required: true
+      schema: {type: string, format: uuid}
+    ReservationId:
+      in: path
+      name: reservationId
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    BadRequest:
+      description: VALIDATION_ERROR, INVALID_JSON, atau INVALID_PICKUP_CODE sesuai operasi. details opsional berisi fieldErrors/formErrors.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {error: {code: VALIDATION_ERROR, message: Parameter permintaan tidak valid.}}
+    Unauthorized:
+      description: UNAUTHENTICATED (session hilang/expired) atau INVALID_CREDENTIALS untuk login.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Forbidden:
+      description: FORBIDDEN untuk role salah, atau INVALID_ORIGIN untuk mutasi dari Origin yang tidak dipercaya/hilang.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: NOT_FOUND untuk resource tidak ada/bukan milik aktor; OFFER_NOT_AVAILABLE untuk detail publik yang tidak aktif.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Conflict:
+      description: |
+        EMAIL_IN_USE (register), OFFER_NOT_EDITABLE (patch), OFFER_NOT_PUBLISHABLE (publish),
+        OFFER_NOT_AVAILABLE/STOCK_INSUFFICIENT/IDEMPOTENCY_CONFLICT (reservasi),
+        RESERVATION_EXPIRED/RESERVATION_NOT_PICKABLE (pickup).
+        FE harus menangani code, bukan membandingkan teks message.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+          example: {error: {code: STOCK_INSUFFICIENT, message: Stok tidak mencukupi.}}
+    RateLimited:
+      description: RATE_LIMITED; tunggu Retry-After detik sebelum mencoba kembali.
+      headers:
+        Retry-After:
+          required: true
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    InternalError:
+      description: INTERNAL_ERROR; jangan mengirim stack trace, query database, password, atau cookie.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+  schemas:
+    ListMeta:
+      type: object
+      required: [nextCursor]
+      properties:
+        nextCursor: {type: string, nullable: true, maxLength: 1024}
+    UtcDateTime:
+      type: string
+      format: date-time
+      pattern: 'Z$'
+      example: '2026-09-26T10:00:00.000Z'
+      description: Waktu UTC; 10:00Z = 17:00 WIB. Backend memvalidasi tanggal nyata, bukan hanya pola.
+    Rupiah:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 10000000
+      example: 15000
+    OfferStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, SOLD_OUT, EXPIRED, WITHDRAWN]
+      description: |
+        Untuk penawaran terbit, akhir waktu tercapai -> EXPIRED; jika belum berakhir dan stok nol -> SOLD_OUT.
+        Status efektif boleh dihitung saat membaca; tidak memerlukan scheduler untuk menyembunyikan offer.
+        WITHDRAWN mengalahkan status efektif waktu/stok dan bersifat terminal.
+    ReservationStatus:
+      type: string
+      enum: [RESERVED, PICKED_UP, EXPIRED, CANCELLED]
+      description: RESERVED lewat deadline diproyeksikan EXPIRED tanpa mengembalikan stok. CANCELLED hanya oleh withdrawal mitra; PICKED_UP/CANCELLED terminal.
+    Restaurant:
+      type: object
+      required: [id, name, address]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 191}
+        address: {type: string, maxLength: 255}
+    PublicOffer:
+      type: object
+      required: [id, title, description, originalPriceRupiah, salePriceRupiah, quantity, pickupStartAt, pickupEndAt, restaurant]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 191}
+        description: {type: string, nullable: true, maxLength: 2000}
+        allergenInfo:
+          type: string
+          nullable: true
+          maxLength: 1000
+          description: Null/Belum diketahui tidak boleh ditampilkan sebagai bebas alergen. Field additive pada M1.
+        imageUrl: {type: string, format: uri, nullable: true, maxLength: 2048, description: HTTPS URL opsional; tanpa upload/proxy gambar pada MVP.}
+        originalPriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        salePriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        quantity: {type: integer, minimum: 0, maximum: 10000, description: 'Stok tersedia saat respons dibuat, bukan jaminan reservasi.'}
+        pickupStartAt: {$ref: '#/components/schemas/UtcDateTime'}
+        pickupEndAt: {$ref: '#/components/schemas/UtcDateTime'}
+        restaurant: {$ref: '#/components/schemas/Restaurant'}
+      example:
+        id: 11111111-1111-4111-8111-111111111111
+        title: Paket nasi surplus demo
+        description: Data contoh, bukan mitra nyata.
+        allergenInfo: Mengandung telur. Informasi alergen lain belum diketahui.
+        imageUrl: null
+        originalPriceRupiah: 30000
+        salePriceRupiah: 15000
+        quantity: 5
+        pickupStartAt: '2026-09-26T10:00:00.000Z'
+        pickupEndAt: '2026-09-26T13:00:00.000Z'
+        restaurant: {id: 22222222-2222-4222-8222-222222222222, name: Warung demo Polibatam, address: Alamat contoh Batam}
+    MerchantOffer:
+      allOf:
+        - {$ref: '#/components/schemas/PublicOffer'}
+        - type: object
+          required: [status, safetyConfirmedAt, withdrawalReason, createdAt, updatedAt]
+          properties:
+            status: {$ref: '#/components/schemas/OfferStatus'}
+            safetyConfirmedAt: {type: string, format: date-time, nullable: true, pattern: 'Z$'}
+            withdrawalReason: {type: string, nullable: true, maxLength: 500}
+            createdAt: {$ref: '#/components/schemas/UtcDateTime'}
+            updatedAt: {$ref: '#/components/schemas/UtcDateTime'}
+    CreateOfferRequest:
+      type: object
+      additionalProperties: false
+      required: [restaurantId, title, allergenInfo, originalPriceRupiah, salePriceRupiah, quantity, pickupStartAt, pickupEndAt]
+      description: Harga normal > harga jual > 0; pickupStartAt < pickupEndAt; teks di-trim. Data tidak valid menghasilkan 400.
+      properties:
+        restaurantId: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 191}
+        description: {type: string, nullable: true, maxLength: 2000}
+        allergenInfo: {type: string, minLength: 1, maxLength: 1000, description: Cantumkan alergen diketahui atau pernyataan belum diketahui yang jujur.}
+        imageUrl: {type: string, format: uri, pattern: '^https://', nullable: true, maxLength: 2048}
+        originalPriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        salePriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        quantity: {type: integer, minimum: 1, maximum: 10000}
+        pickupStartAt: {$ref: '#/components/schemas/UtcDateTime'}
+        pickupEndAt: {$ref: '#/components/schemas/UtcDateTime'}
+    UpdateOfferRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: {type: string, minLength: 1, maxLength: 191}
+        description: {type: string, nullable: true, maxLength: 2000}
+        allergenInfo: {type: string, minLength: 1, maxLength: 1000}
+        imageUrl: {type: string, format: uri, pattern: '^https://', nullable: true, maxLength: 2048}
+        originalPriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        salePriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        quantity: {type: integer, minimum: 1, maximum: 10000}
+        pickupStartAt: {$ref: '#/components/schemas/UtcDateTime'}
+        pickupEndAt: {$ref: '#/components/schemas/UtcDateTime'}
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 100}
+        email: {type: string, format: email, maxLength: 191}
+        password: {type: string, format: password, minLength: 12, maxLength: 128, writeOnly: true}
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email, maxLength: 191}
+        password: {type: string, format: password, minLength: 1, maxLength: 128, writeOnly: true}
+    User:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        email: {type: string, format: email}
+        role: {type: string, enum: [BUYER, MERCHANT]}
+    CreateReservationRequest:
+      type: object
+      additionalProperties: false
+      required: [offerId, quantity]
+      properties:
+        offerId: {type: string, format: uuid}
+        quantity: {type: integer, minimum: 1, maximum: 20}
+    Reservation:
+      type: object
+      required: [id, offerId, offerTitle, restaurant, quantity, unitPriceRupiah, totalPriceRupiah, status, cancellationReason, pickupDeadlineAt, reservedAt, pickedUpAt, paymentMethod, offlinePaymentConfirmed]
+      description: title/restoran/harga/deadline adalah snapshot; detail tidak bergantung pada endpoint offer publik yang mungkin sudah hilang.
+      properties:
+        id: {type: string, format: uuid}
+        offerId: {type: string, format: uuid}
+        offerTitle: {type: string}
+        restaurant: {$ref: '#/components/schemas/Restaurant'}
+        quantity: {type: integer, minimum: 1, maximum: 20}
+        unitPriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        totalPriceRupiah: {type: integer, format: int32, minimum: 1, maximum: 200000000, description: 'quantity dikali unitPriceRupiah, dihitung server.'}
+        status: {$ref: '#/components/schemas/ReservationStatus'}
+        cancellationReason: {type: string, nullable: true, maxLength: 500, description: Alasan mitra pada CANCELLED; null pada status lain.}
+        pickupDeadlineAt: {$ref: '#/components/schemas/UtcDateTime'}
+        reservedAt: {$ref: '#/components/schemas/UtcDateTime'}
+        pickedUpAt: {type: string, format: date-time, nullable: true, pattern: 'Z$'}
+        paymentMethod: {type: string, enum: [PAY_AT_PICKUP]}
+        offlinePaymentConfirmed: {type: boolean, description: False saat RESERVED/EXPIRED/CANCELLED; true hanya setelah mitra mengonfirmasi PICKED_UP.}
+    BuyerReservation:
+      allOf:
+        - {$ref: '#/components/schemas/Reservation'}
+        - type: object
+          required: [pickupCode]
+          properties:
+            pickupCode:
+              type: string
+              nullable: true
+              pattern: '^[A-HJ-NP-Z2-9]{8}$'
+              description: Delapan karakter random kriptografis. Hanya pemilik pembeli; null saat status terminal. Jangan log/cache kode.
+    MerchantReservation:
+      allOf:
+        - {$ref: '#/components/schemas/Reservation'}
+        - type: object
+          required: [buyerName]
+          properties:
+            buyerName: {type: string, description: Nama untuk penyerahan; tanpa email/password/kode pembeli.}
+    PickupRequest:
+      type: object
+      additionalProperties: false
+      required: [pickupCode, offlinePaymentConfirmed]
+      properties:
+        pickupCode: {type: string, pattern: '^[A-HJ-NP-Z2-9]{8}$', example: AB23CD45}
+        offlinePaymentConfirmed: {type: boolean, enum: [true]}
+    PublicOfferResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/PublicOffer'}
+    MerchantOfferResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/MerchantOffer'}
+    UserResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/User'}
+    BuyerReservationResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/BuyerReservation'}
+    MerchantReservationResponse:
+      type: object
+      required: [data]
+      properties:
+        data: {$ref: '#/components/schemas/MerchantReservation'}
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, INVALID_JSON, UNAUTHENTICATED, INVALID_CREDENTIALS, FORBIDDEN, INVALID_ORIGIN, NOT_FOUND, OFFER_NOT_AVAILABLE, EMAIL_IN_USE, OFFER_NOT_EDITABLE, OFFER_NOT_PUBLISHABLE, STOCK_INSUFFICIENT, IDEMPOTENCY_CONFLICT, INVALID_PICKUP_CODE, RESERVATION_EXPIRED, RESERVATION_NOT_PICKABLE, RATE_LIMITED, INTERNAL_ERROR]
+            message: {type: string, description: Teks manusia berbahasa Indonesia; bukan identifier untuk logika FE.}
+            details:
+              type: object
+              properties:
+                formErrors: {type: array, items: {type: string}}
+                fieldErrors:
+                  type: object
+                  additionalProperties: {type: array, items: {type: string}}
