@@ -13,7 +13,9 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "db:seed:development": "tsx prisma/seed-development.ts"
+    "db:seed:development": "tsx prisma/seed-development.ts",
+    "operator": "tsx src/cli/operator.ts",
+    "env:setup:development": "tsx src/cli/setup-development-env.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.0.0",

@@ -3,6 +3,7 @@ enum OfferStatus {
   PUBLISHED
   SOLD_OUT
   EXPIRED
+  WITHDRAWN
 }
 
 model Offer {
@@ -13,6 +14,7 @@ model Offer {
   description         String?     @db.Text
   allergenInfo        String?     @db.VarChar(1000)
   imageUrl            String?     @db.VarChar(2048)
+  withdrawalReason    String?     @db.VarChar(500)
   originalPriceRupiah Int
   salePriceRupiah     Int
   quantity            Int

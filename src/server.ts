@@ -5,11 +5,17 @@ import { loadEnv } from "./config/env.js";
 import { createPrismaClient } from "./lib/prisma.js";
 import { PrismaOfferRepository } from "./modules/offers/offer.repository.js";
 import { OfferService } from "./modules/offers/offer.service.js";
+import { AuthRepository } from "./modules/auth/auth.repository.js";
+import { AuthService } from "./modules/auth/auth.service.js";
+import { MerchantRepository } from "./modules/merchant/merchant.repository.js";
+import { MerchantService } from "./modules/merchant/merchant.service.js";
 
 const env = loadEnv();
 const db = createPrismaClient(env.DATABASE_URL);
 const offerService = new OfferService(new PrismaOfferRepository(db));
-const server = createServer(createApp({ offerService, corsOrigin: env.CORS_ORIGIN }));
+const authService = new AuthService(new AuthRepository(db));
+const merchantService = new MerchantService(new MerchantRepository(db));
+const server = createServer(createApp({ offerService, authService, merchantService, corsOrigin: env.CORS_ORIGIN, production: env.NODE_ENV === "production" }));
 
 server.listen(env.PORT, () => console.info(`SoreSaji API berjalan di http://localhost:${env.PORT}`));
 

@@ -4,17 +4,25 @@ import helmet from "helmet";
 import { errorHandler, notFound } from "./middleware/error-handler.js";
 import { createOfferRouter } from "./modules/offers/offer.routes.js";
 import type { OfferService } from "./modules/offers/offer.service.js";
+import type { AuthService } from "./modules/auth/auth.service.js";
+import type { MerchantService } from "./modules/merchant/merchant.service.js";
+import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { createMerchantRouter } from "./modules/merchant/merchant.routes.js";
+import { requireMutationOrigin } from "./middleware/origin.js";
 
-export function createApp(deps: { offerService: OfferService; corsOrigin: string }) {
+export function createApp(deps: { offerService: OfferService; authService: AuthService; merchantService: MerchantService; corsOrigin: string; production: boolean }) {
   const app = express();
 
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(cors({ origin: deps.corsOrigin, credentials: true }));
+  app.use("/api/v1", requireMutationOrigin(deps.corsOrigin));
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
   app.use("/api/v1/offers", createOfferRouter(deps.offerService));
+  app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.production));
+  app.use("/api/v1/merchant", createMerchantRouter(deps.merchantService, deps.authService));
 
   app.use(notFound);
   app.use(errorHandler);

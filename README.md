@@ -1,5 +1,24 @@
 # SoreSaji backend
 
+## Akun dan mitra M2
+
+Migrasi `20260926010000_accounts_and_ownership` menambah User/Session dan owner restoran nullable. Data lama tetap ada; restoran tanpa owner tidak muncul untuk mitra sampai operator menautkannya. Public register hanya BUYER dan menolak field tambahan seperti role. Password memakai scrypt N=32768/r=8/p=3 dengan salt random. Session random 32-byte disimpan sebagai SHA-256, berlaku tujuh hari; cookie HttpOnly/SameSite=Lax/Path=/ dan Secure pada production. Login/register mengganti cookie dan mencabut session lama yang dikirim; logout mencabut session di database. Reset operator mencabut semua session akun.
+
+Semua mutasi `/api/v1` memerlukan header Origin persis `CORS_ORIGIN`. Konfigurasi harus origin HTTP(S) tanpa path/query; slash akhir dinormalisasi. Auth dan merchant memakai no-store. Login/register dibatasi bersama 20 percobaan/IP per 15 menit dengan Retry-After, tersimpan pada satu proses. Server tidak mempercayai X-Forwarded-For; di belakang proxy semua pengguna dapat berbagi batas IP proxy. Konfigurasi proxy/rate limiter lintas proses harus ditentukan saat production.
+
+Endpoint merchant selalu memeriksa role MERCHANT dan kepemilikan restoran. Resource milik orang lain/tidak ada menghasilkan 404; role pembeli menghasilkan 403. Draf dapat diubah, penawaran terbit tidak dapat diedit. Publish memerlukan `safetyConfirmed:true`, validasi stok/harga/waktu/alergen, dan memakai lock transaksi pada offer. Publish ulang yang masih PUBLISHED tidak mengubah timestamp. Riwayat memakai status efektif EXPIRED/SOLD_OUT dan cursor terikat akun/filter.
+
+Operator menggunakan JSON stdin terlindungi, tanpa password pada argv atau output:
+
+```bash
+npm run operator -- provision < /path/to/protected-input.json
+npm run operator -- reset-password < /path/to/protected-input.json
+```
+
+File input harus mode 0600 di luar repo, atau gunakan secret manager untuk mengalirkan JSON langsung ke stdin. `provision` menerima `{email,name,password,restaurant:{name,address,id?}}`; password minimal 12 karakter wajib untuk akun baru. ID opsional menautkan restoran existing yang belum dimiliki (termasuk restoran DEMO); tidak memindahkan milik mitra lain atau mengubah password existing. Tanpa ID dibuat restoran baru. `reset-password` menerima `{email,password}`; operator terlebih dahulu memverifikasi pemilik melalui prosedur operasional. Tidak ada password default/akun production otomatis.
+
+`npm run env:setup:development` membuat `.env` dari `.env.example` jika belum ada dan menambahkan `PICKUP_ENCRYPTION_KEY` random 32-byte hex hanya jika belum ada. Nilai tidak dicetak dan file mode 0600; nilai existing tidak ditimpa. Helper menolak production. Production membutuhkan Origin HTTPS, kredensial DB bukan default development, dan PICKUP_ENCRYPTION_KEY 64 karakter hex dari secret manager. Pertahankan kunci untuk membaca ulang pickup code saat M3; jangan memasukkan `.env`/secret ke Git atau snapshot.
+
 ## Katalog M1 dan data demo development
 
 `GET /api/v1/offers?limit=20&cursor=...` mengembalikan `{data,meta:{nextCursor}}`, urut `pickupEndAt ASC, id ASC`. Gunakan cursor dari respons tanpa mengubahnya. `GET /api/v1/offers/:offerId` hanya menampilkan penawaran aktif; penawaran future/expired/stok nol/draf menghasilkan `404 OFFER_NOT_AVAILABLE`. Waktu API UTC, harga integer IDR; respons katalog memakai `Cache-Control: no-store`.

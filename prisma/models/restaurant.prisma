@@ -5,4 +5,8 @@ model Restaurant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   offers    Offer[]
+  ownerUserId String? @db.Char(36)
+  owner       User?   @relation(fields: [ownerUserId], references: [id])
+
+  @@index([ownerUserId])
 }

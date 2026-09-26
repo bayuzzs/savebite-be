@@ -1,0 +1,16 @@
+enum UserRole {
+  BUYER
+  MERCHANT
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Char(36)
+  name         String       @db.VarChar(100)
+  email        String       @unique @db.VarChar(191)
+  passwordHash String       @db.VarChar(255)
+  role         UserRole     @default(BUYER)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  sessions     Session[]
+  restaurants  Restaurant[]
+}

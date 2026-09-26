@@ -101,7 +101,7 @@ paths:
       summary: Membuat akun BUYER dan session
       description: Email dinormalisasi trim/lowercase; role input ditolak. Session id baru dihasilkan setelah sukses.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -127,7 +127,7 @@ paths:
       summary: Masuk sebagai pembeli atau mitra
       description: Kredensial salah selalu 401 INVALID_CREDENTIALS tanpa mengungkap apakah akun ada. Rotasi session id setelah login.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       requestBody:
         required: true
         content:
@@ -153,7 +153,7 @@ paths:
       summary: Menghapus cookie dan mencabut session saat ini
       description: Idempotent, termasuk jika cookie/session sudah tidak ada. Tetap memeriksa Origin.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       responses:
         '204':
           description: Session dicabut, tanpa JSON body
@@ -169,7 +169,7 @@ paths:
       tags: [Auth]
       summary: Akun pemilik session saat ini
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       responses:
         '200':
@@ -186,7 +186,7 @@ paths:
       summary: Restoran yang dimiliki mitra saat ini
       description: Onboarding/profil restoran dilakukan manual; tidak mengembalikan restoran mitra lain.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       responses:
         '200':
@@ -208,7 +208,7 @@ paths:
       summary: Penawaran restoran milik mitra, termasuk draf
       description: Urut createdAt DESC, id DESC. Filter restaurantId harus milik mitra; milik orang lain menghasilkan 404.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       parameters:
         - {$ref: '#/components/parameters/Limit'}
@@ -241,7 +241,7 @@ paths:
       summary: Membuat draf penawaran
       description: restaurantId harus milik mitra. Selalu DRAFT; status/safetyConfirmedAt dari client ditolak.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       requestBody:
         required: true
@@ -267,7 +267,7 @@ paths:
       tags: [Merchant]
       summary: Detail penawaran milik mitra untuk editor/riwayat
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       responses:
         '200':
@@ -289,7 +289,7 @@ paths:
         Minimal satu field. Validasi harga/waktu dilakukan terhadap hasil gabungan data lama dan patch.
         Restoran/status/konfirmasi kelayakan tidak dapat diganti lewat patch.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       requestBody:
         required: true
@@ -323,7 +323,7 @@ paths:
         Pengulangan untuk PUBLISHED yang belum berakhir mengembalikan 200 tanpa mengubah timestamp.
         SOLD_OUT/EXPIRED/WITHDRAWN menghasilkan 409 OFFER_NOT_PUBLISHABLE.
       x-milestone: M2
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security: [{sessionCookie: []}]
       requestBody:
         required: true
