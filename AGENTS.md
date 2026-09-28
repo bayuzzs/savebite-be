@@ -1,4 +1,4 @@
-# SoreSaji backend
+# SaveBite backend
 
 Baca dan ikuti `../AGENTS.md` sebelum bekerja, khususnya aturan snapshot wajib sebelum commit. Parent tidak boleh diinisialisasi sebagai repo Git.
 

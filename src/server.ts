@@ -32,7 +32,7 @@ const reservationService = new ReservationService(new ReservationRepository(db),
 const readiness = new Readiness(() => db.$queryRaw`SELECT 1`);
 const server = createServer(createApp({ offerService, authService, merchantService, reservationService, readiness, trustProxy: env.TRUST_PROXY, corsOrigin: env.CORS_ORIGIN, production: env.NODE_ENV === "production" }));
 
-server.listen(env.PORT, () => console.info(`SoreSaji API berjalan pada port ${env.PORT}.`));
+server.listen(env.PORT, () => console.info(`SaveBite API berjalan pada port ${env.PORT}.`));
 server.on("error", () => { console.error("Server gagal menerima koneksi. Periksa port/service tanpa membagikan secret."); shutdown("server error"); });
 
 let shuttingDown = false;

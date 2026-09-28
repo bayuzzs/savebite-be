@@ -1,7 +1,7 @@
 # Sumber utama kontrak. docs/openapi.yaml adalah salinan untuk dibagikan.
 openapi: 3.0.3
 info:
-  title: SoreSaji API
+  title: SaveBite API
   version: 0.1.0
   description: |
     Kontrak TARGET MVP, bukan klaim semua endpoint sudah berjalan.

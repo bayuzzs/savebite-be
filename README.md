@@ -1,4 +1,4 @@
-# SoreSaji backend
+# SaveBite backend
 
 ## Menjalankan aplikasi
 
@@ -64,13 +64,15 @@ File input harus mode 0600 di luar repo, atau gunakan secret manager untuk menga
 
 Migrasi additive `20260926000000_offer_catalog_fields` menambah kolom nullable `allergenInfo` dan `imageUrl`, tanpa mengubah migrasi awal. Jalankan migrasi development yang sudah dikonfigurasi: `npm run db:deploy`.
 
-Seed opsional hanya untuk development lokal:
+Seed realistis opsional hanya untuk development lokal. Semua restoran/nama/alamat fiktif, bukan mitra nyata. Foto ilustrasi yang sama direuse; sumber dan lisensi tercatat di `../docs/accounts-local.md`.
 
 ```bash
 NODE_ENV=development ALLOW_DEMO_SEED=true npm run db:seed:development
 ```
 
-Gunakan `DATABASE_URL` lokal dari environment (host localhost/127.0.0.1/mysql, database soresaji sesuai `.env.example`/Compose, atau sore_saji/sore_saji_dev/sore_saji_test). Seed menolak production dan target lain, tidak dijalankan oleh startup/migrasi. ID demo tetap, sehingga pengulangan memperbarui enam offer DEMO dengan jadwal relatif waktu saat seed dijalankan tanpa menghapus data lain: tiga aktif, satu future, satu expired, satu stok habis. Pengulangan akan mengembalikan stok demo; jangan gunakan untuk data operasional.
+Gunakan `DATABASE_URL` lokal (localhost/127.0.0.1/mysql dan database soresaji/sore_saji/sore_saji_dev/sore_saji_test). Seed menolak production/target lain dan tidak otomatis saat startup/migrasi. Fixture berisi empat restoran, 20 penawaran, dua BUYER, empat MERCHANT dan lima reservasi contoh. Password random hanya disimpan di `../docs/accounts-local.md` mode0600, tidak dicetak atau masuk repo/ZIP. Tidak ada akun ADMIN.
+
+ID fixture tetap. Seed ulang memakai password dari dokumen hasil seed dan mencabut session fixture, tanpa mengganti role/owner data existing yang berbeda. Penawaran yang mempunyai reservasi tidak direset stok/jadwal/statusnya; reservasi existing tidak dibuat ulang. Fixture DEMO/DEV teknis lama milik task diarsipkan WITHDRAWN, bukan dihapus. Tidak untuk data operasional; login kembali setelah reseed.
 
 Modul `offers`, `auth`, `merchant` dan `reservations` memisahkan route, service dan repository. Harga integer IDR; waktu API UTC dan frontend Asia/Jakarta. Pickup only, pembayaran luring di restoran. SafetyConfirmed adalah pernyataan mitra, bukan pemeriksaan makanan oleh aplikasi.
 
