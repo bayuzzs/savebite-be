@@ -80,7 +80,7 @@ paths:
         PUBLISHED, quantity > 0, safetyConfirmedAt terisi,
         pickupStartAt <= sekarang < pickupEndAt. Urut pickupEndAt ASC, id ASC.
         Jangan cache stok; ketersediaan diperiksa kembali saat reservasi.
-        allergenInfo/imageUrl dan cursor pagination tersedia mulai M1.
+        allergenInfo/imageUrl/photoUrl dan cursor pagination tersedia.
       x-milestone: M1
       x-implementation-status: implemented
       parameters:
@@ -116,6 +116,25 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PublicOfferResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/offers/{offerId}/photo:
+    parameters:
+      - {$ref: '#/components/parameters/OfferId'}
+    get:
+      operationId: getPublicOfferPhoto
+      tags: [Catalog]
+      summary: Foto unggahan untuk penawaran yang telah diterbitkan
+      description: Foto JPEG, PNG, atau WebP dari database; draf dan penawaran yang dihentikan tidak dapat diakses publik.
+      x-implementation-status: implemented
+      responses:
+        '200':
+          description: Byte foto; Cross-Origin-Resource-Policy cross-origin untuk FE pada origin terpisah.
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
@@ -264,7 +283,7 @@ paths:
       operationId: createMerchantOffer
       tags: [Merchant]
       summary: Membuat draf penawaran
-      description: restaurantId harus milik mitra. Selalu DRAFT; status/safetyConfirmedAt dari client ditolak.
+      description: restaurantId harus milik mitra. Selalu DRAFT; status/safetyConfirmedAt dari client ditolak. Foto opsional di multipart, maksimal 2 MB.
       x-milestone: M2
       x-implementation-status: implemented
       security: [{sessionCookie: []}]
@@ -273,12 +292,15 @@ paths:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/CreateOfferRequest'}
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/CreateOfferMultipartRequest'}
       responses:
         '201':
           description: Draf dibuat
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MerchantOfferResponse'}
+        '413': {$ref: '#/components/responses/PhotoTooLarge'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -321,6 +343,8 @@ paths:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/UpdateOfferRequest'}
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/UpdateOfferMultipartRequest'}
       responses:
         '200':
           description: Draf diperbarui
@@ -332,6 +356,28 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/PhotoTooLarge'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/merchant/offers/{offerId}/photo:
+    parameters:
+      - {$ref: '#/components/parameters/OfferId'}
+    get:
+      operationId: getMerchantOfferPhoto
+      tags: [Merchant]
+      summary: Foto penawaran milik mitra, termasuk draf
+      x-implementation-status: implemented
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Byte foto; Cache-Control private, no-store.
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+            image/webp: {schema: {type: string, format: binary}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
   /api/v1/merchant/offers/{offerId}/publish:
     parameters:
@@ -618,6 +664,11 @@ components:
       required: true
       schema: {type: string, format: uuid}
   responses:
+    PhotoTooLarge:
+      description: PHOTO_TOO_LARGE; foto melampaui 2 MB atau batas multipart 3 MB.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
     BadRequest:
       description: VALIDATION_ERROR, INVALID_JSON, atau INVALID_PICKUP_CODE sesuai operasi. details opsional berisi fieldErrors/formErrors.
       content:
@@ -711,7 +762,8 @@ components:
           nullable: true
           maxLength: 1000
           description: Null/Belum diketahui tidak boleh ditampilkan sebagai bebas alergen. Field additive pada M1.
-        imageUrl: {type: string, format: uri, nullable: true, maxLength: 2048, description: HTTPS URL opsional; tanpa upload/proxy gambar pada MVP.}
+        imageUrl: {type: string, format: uri, nullable: true, maxLength: 2048, description: URL HTTPS lama atau fixture; null untuk foto unggahan.}
+        photoUrl: {type: string, nullable: true, pattern: '^/api/v1/', description: 'Path foto unggahan relatif pada origin API. Untuk detail mitra memakai path terlindungi /api/v1/merchant/offers/{offerId}/photo.'}
         originalPriceRupiah: {$ref: '#/components/schemas/Rupiah'}
         salePriceRupiah: {$ref: '#/components/schemas/Rupiah'}
         quantity: {type: integer, minimum: 0, maximum: 10000, description: 'Stok tersedia saat respons dibuat, bukan jaminan reservasi.'}
@@ -724,12 +776,13 @@ components:
         description: Data contoh, bukan mitra nyata.
         allergenInfo: Mengandung telur. Informasi alergen lain belum diketahui.
         imageUrl: null
+        photoUrl: null
         originalPriceRupiah: 30000
         salePriceRupiah: 15000
         quantity: 5
         pickupStartAt: '2026-09-26T10:00:00.000Z'
         pickupEndAt: '2026-09-26T13:00:00.000Z'
-        restaurant: {id: 22222222-2222-4222-8222-222222222222, name: Warung demo Polibatam, address: Alamat contoh Batam}
+        restaurant: {id: 22222222-2222-4222-8222-222222222222, name: Warung demo, address: Alamat contoh Batam}
     MerchantOffer:
       allOf:
         - {$ref: '#/components/schemas/PublicOffer'}
@@ -771,6 +824,39 @@ components:
         quantity: {type: integer, minimum: 1, maximum: 10000}
         pickupStartAt: {$ref: '#/components/schemas/UtcDateTime'}
         pickupEndAt: {$ref: '#/components/schemas/UtcDateTime'}
+    CreateOfferMultipartRequest:
+      type: object
+      additionalProperties: false
+      required: [restaurantId, title, allergenInfo, originalPriceRupiah, salePriceRupiah, quantity, pickupStartAt, pickupEndAt]
+      description: Field angka dikirim sebagai part teks; server mengubahnya menjadi integer. Foto opsional JPEG/PNG/WebP maksimal 2 MB; signature harus sesuai MIME.
+      properties:
+        restaurantId: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 191}
+        description: {type: string, maxLength: 2000}
+        allergenInfo: {type: string, minLength: 1, maxLength: 1000}
+        imageUrl: {type: string, format: uri, pattern: '^https://', maxLength: 2048, description: Opsional untuk klien lama; tidak boleh bersamaan dengan photo.}
+        originalPriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        salePriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        quantity: {type: integer, minimum: 1, maximum: 10000}
+        pickupStartAt: {$ref: '#/components/schemas/UtcDateTime'}
+        pickupEndAt: {$ref: '#/components/schemas/UtcDateTime'}
+        photo: {type: string, format: binary, description: File foto opsional.}
+    UpdateOfferMultipartRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: {type: string, minLength: 1, maxLength: 191}
+        description: {type: string, maxLength: 2000}
+        allergenInfo: {type: string, minLength: 1, maxLength: 1000}
+        imageUrl: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+        originalPriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        salePriceRupiah: {$ref: '#/components/schemas/Rupiah'}
+        quantity: {type: integer, minimum: 1, maximum: 10000}
+        pickupStartAt: {$ref: '#/components/schemas/UtcDateTime'}
+        pickupEndAt: {$ref: '#/components/schemas/UtcDateTime'}
+        photo: {type: string, format: binary, description: Ganti foto draf; hanya satu file maksimal 2 MB.}
+        removePhoto: {type: boolean, enum: [true], description: Hapus foto/URL pada draf; tidak boleh bersamaan dengan photo.}
     RegisterRequest:
       type: object
       additionalProperties: false

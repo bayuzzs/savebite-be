@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { ApiError } from "../../lib/api-error.js";
+import type { OfferPhoto } from "../../lib/offer-photo.js";
 import { effectiveStatus, MerchantRepository, type MerchantFilter, type MerchantOffer, type MerchantCursor } from "./merchant.repository.js";
 import { validateOfferValues, type CreateOfferInput, type PatchOfferInput } from "./merchant.validation.js";
 
 function serialize(offer: MerchantOffer, now: Date) {
-  return { ...offer, status: effectiveStatus(offer, now),
+  const { photoMimeType, ...details } = offer;
+  return { ...details, photoUrl: photoMimeType ? `/api/v1/merchant/offers/${offer.id}/photo` : null, status: effectiveStatus(offer, now),
     pickupStartAt: offer.pickupStartAt.toISOString(), pickupEndAt: offer.pickupEndAt.toISOString(),
     safetyConfirmedAt: offer.safetyConfirmedAt?.toISOString() ?? null,
     createdAt: offer.createdAt.toISOString(), updatedAt: offer.updatedAt.toISOString() };
@@ -34,17 +36,28 @@ export class MerchantService {
     return { data: page.map((row) => serialize(row, now)), meta: { nextCursor } };
   }
   async getOffer(userId: string, id: string) { return serialize(await this.repository.getOffer(userId, id), new Date()); }
-  async createOffer(userId: string, input: CreateOfferInput) {
+  async getPhoto(userId: string, id: string) {
+    const photo = await this.repository.getPhoto(userId, id);
+    if (!photo) throw new ApiError(404, "NOT_FOUND", "Foto penawaran tidak ditemukan.");
+    return photo;
+  }
+  async createOffer(userId: string, input: CreateOfferInput, photo?: OfferPhoto) {
     await this.repository.requireRestaurant(userId, input.restaurantId);
+    if (photo && input.imageUrl) throw new ApiError(400, "VALIDATION_ERROR", "Pilih unggah foto atau URL, bukan keduanya.");
     validateOfferValues(input);
     return serialize(await this.repository.createOffer({ ...input, description: input.description ?? null,
-      imageUrl: input.imageUrl ?? null, status: "DRAFT", safetyConfirmedAt: null }), new Date());
+      imageUrl: input.imageUrl ?? null, photoData: photo?.data ?? null, photoMimeType: photo?.mimeType ?? null,
+      status: "DRAFT", safetyConfirmedAt: null }), new Date());
   }
-  async patchOffer(userId: string, id: string, input: PatchOfferInput) {
+  async patchOffer(userId: string, id: string, input: PatchOfferInput, photo?: OfferPhoto, removePhoto = false) {
+    if (!Object.keys(input).length && !photo && !removePhoto) throw new ApiError(400, "VALIDATION_ERROR", "Minimal satu perubahan diperlukan.");
+    if ((photo || removePhoto) && input.imageUrl) throw new ApiError(400, "VALIDATION_ERROR", "Pilih unggah foto atau URL, bukan keduanya.");
     const row = await this.repository.mutateOffer(userId, id, (offer) => {
       if (offer.status !== "DRAFT") throw new ApiError(409, "OFFER_NOT_EDITABLE", "Hanya draf yang dapat diubah.");
       validateOfferValues({ ...offer, ...input });
-      return input;
+      return { ...input, ...(photo ? { imageUrl: null, photoData: photo.data, photoMimeType: photo.mimeType }
+        : removePhoto ? { imageUrl: null, photoData: null, photoMimeType: null }
+        : input.imageUrl !== undefined ? { photoData: null, photoMimeType: null } : {}) };
     });
     return serialize(row, new Date());
   }

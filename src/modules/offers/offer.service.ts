@@ -21,7 +21,9 @@ function encodeCursor(offer: AvailableOffer) {
   return Buffer.from(JSON.stringify({ scope: "public-offers-v1", pickupEndAt: offer.pickupEndAt.toISOString(), id: offer.id })).toString("base64url");
 }
 function serialize(offer: AvailableOffer) {
-  return { ...offer, pickupStartAt: offer.pickupStartAt.toISOString(), pickupEndAt: offer.pickupEndAt.toISOString() };
+  const { photoMimeType, ...details } = offer;
+  return { ...details, photoUrl: photoMimeType ? `/api/v1/offers/${offer.id}/photo` : null,
+    pickupStartAt: offer.pickupStartAt.toISOString(), pickupEndAt: offer.pickupEndAt.toISOString() };
 }
 export class OfferService {
   constructor(private readonly repository: OfferRepository) {}
@@ -35,5 +37,10 @@ export class OfferService {
     const offer = await this.repository.findAvailableById(id, now);
     if (!offer) throw new ApiError(404, "OFFER_NOT_AVAILABLE", "Penawaran tidak tersedia.");
     return serialize(offer);
+  }
+  async getPhoto(id: string) {
+    const photo = await this.repository.findPhoto(id);
+    if (!photo) throw new ApiError(404, "NOT_FOUND", "Foto penawaran tidak ditemukan.");
+    return photo;
   }
 }

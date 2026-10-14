@@ -6,9 +6,16 @@ export const notFound: RequestHandler = (_req, res) => {
   res.status(404).json({ error: { code: "NOT_FOUND", message: "Rute tidak ditemukan." } });
 };
 
-export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, _next) => {
   if (error instanceof ApiError) {
     res.status(error.status).json({ error: { code: error.code, message: error.message } });
+    return;
+  }
+  if (error instanceof Error && "type" in error && error.type === "entity.too.large") {
+    const isPhotoUpload = !!req.is("multipart/form-data");
+    res.status(413).json({ error: isPhotoUpload
+      ? { code: "PHOTO_TOO_LARGE", message: "Foto maksimal 2 MB." }
+      : { code: "VALIDATION_ERROR", message: "Body permintaan terlalu besar." } });
     return;
   }
   if (error instanceof SyntaxError && "type" in error && error.type === "entity.parse.failed") {

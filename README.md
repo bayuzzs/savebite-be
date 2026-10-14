@@ -47,6 +47,8 @@ Semua mutasi `/api/v1` memerlukan header Origin persis `CORS_ORIGIN`. Konfiguras
 
 Endpoint merchant selalu memeriksa role MERCHANT dan kepemilikan restoran. Resource milik orang lain/tidak ada menghasilkan 404; role pembeli menghasilkan 403. Draf dapat diubah, penawaran terbit tidak dapat diedit. Publish memerlukan `safetyConfirmed:true`, validasi stok/harga/waktu/alergen, dan memakai lock transaksi pada offer. Publish ulang yang masih PUBLISHED tidak mengubah timestamp. Riwayat memakai status efektif EXPIRED/SOLD_OUT dan cursor terikat akun/filter.
 
+Mitra dapat mengunggah foto pada `POST /api/v1/merchant/offers` dan mengganti/menghapusnya pada `PATCH /api/v1/merchant/offers/:offerId` selama masih DRAFT. Kirim `multipart/form-data`: semua field penawaran tetap part teks, file di part `photo` (JPEG/PNG/WebP, maksimal 2 MB), atau `removePhoto=true` untuk menghapus. `application/json` dan `imageUrl` HTTPS lama tetap didukung untuk kompatibilitas/seed. Foto disimpan pada kolom `Offer.photoData`/`photoMimeType` melalui migrasi `20260929000000_offer_uploaded_photo`; respons JSON hanya mengandung `photoUrl`, bukan byte. Foto draf tersedia di endpoint mitra yang memeriksa kepemilikan, sementara foto penawaran terbit tersedia di endpoint publik. Body multipart dibatasi 3 MB dan foto di atas 2 MB menghasilkan `413 PHOTO_TOO_LARGE`.
+
 Operator menggunakan JSON stdin terlindungi, tanpa password pada argv atau output:
 
 ```bash

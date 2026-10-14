@@ -24,6 +24,7 @@ test("mengembalikan penawaran dengan waktu ISO dan data restoran", async () => {
       }];
     },
     async findAvailableById() { return null; },
+    async findPhoto() { return null; },
   };
 
   const result = await new OfferService(repository).listAvailable(10, undefined, now);

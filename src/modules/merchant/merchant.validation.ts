@@ -14,7 +14,7 @@ const fields = {
   pickupEndAt: z.iso.datetime().transform((value) => new Date(value)),
 };
 export const createOfferSchema = z.object({ restaurantId: z.uuid(), ...fields }).strict();
-export const patchOfferSchema = z.object(fields).partial().strict().refine((value) => Object.keys(value).length > 0, "Minimal satu field diperlukan.");
+export const patchOfferSchema = z.object(fields).partial().strict();
 export type CreateOfferInput = z.infer<typeof createOfferSchema>;
 export type PatchOfferInput = z.infer<typeof patchOfferSchema>;
 export function validateOfferValues(value: { originalPriceRupiah: number; salePriceRupiah: number; pickupStartAt: Date; pickupEndAt: Date }) {

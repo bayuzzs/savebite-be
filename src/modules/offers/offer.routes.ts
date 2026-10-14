@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { sendOfferPhoto } from "../../lib/offer-photo.js";
 import type { OfferService } from "./offer.service.js";
 
 const listQuery = z.object({
@@ -13,6 +14,10 @@ export function createOfferRouter(service: OfferService) {
   router.get("/", async (req, res) => {
     const { limit, cursor } = listQuery.parse(req.query);
     res.set("Cache-Control", "no-store").json(await service.listAvailable(limit, cursor));
+  });
+
+  router.get("/:offerId/photo", async (req, res) => {
+    sendOfferPhoto(res, await service.getPhoto(z.uuid().parse(req.params.offerId)), true);
   });
 
   router.get("/:offerId", async (req, res) => {

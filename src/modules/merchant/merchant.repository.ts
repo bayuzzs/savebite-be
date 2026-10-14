@@ -3,7 +3,7 @@ import type { Database } from "../../lib/prisma.js";
 import { ApiError } from "../../lib/api-error.js";
 
 const merchantSelect = {
-  id: true, title: true, description: true, allergenInfo: true, imageUrl: true,
+  id: true, title: true, description: true, allergenInfo: true, imageUrl: true, photoMimeType: true,
   originalPriceRupiah: true, salePriceRupiah: true, quantity: true,
   pickupStartAt: true, pickupEndAt: true, status: true, safetyConfirmedAt: true,
   withdrawalReason: true, createdAt: true, updatedAt: true,
@@ -46,6 +46,9 @@ export class MerchantRepository {
     const row = await this.db.offer.findFirst({ where: { id, restaurant: { ownerUserId: userId } }, select: merchantSelect });
     if (!row) throw new ApiError(404, "NOT_FOUND", "Penawaran tidak ditemukan.");
     return row;
+  }
+  getPhoto(userId: string, id: string) {
+    return this.db.offer.findFirst({ where: { id, restaurant: { ownerUserId: userId } }, select: { photoData: true, photoMimeType: true } });
   }
   createOffer(data: Prisma.OfferUncheckedCreateInput) { return this.db.offer.create({ data, select: merchantSelect }); }
   mutateOffer(userId: string, id: string, getPatch: (row: MerchantOffer) => Prisma.OfferUpdateInput | null) {

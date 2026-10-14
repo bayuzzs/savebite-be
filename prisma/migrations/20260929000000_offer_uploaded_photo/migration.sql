@@ -1,0 +1,3 @@
+ALTER TABLE `Offer`
+  ADD COLUMN `photoData` MEDIUMBLOB NULL,
+  ADD COLUMN `photoMimeType` VARCHAR(32) NULL;
